@@ -9,7 +9,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
@@ -92,9 +92,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     try:
         await coordinator.async_test_connection()
         await coordinator.async_config_entry_first_refresh()
+    except ConfigEntryNotReady:
+        raise
     except Exception as err:
-        _LOGGER.error("Failed to connect to FIBARO Intercom: %s", err)
-        return False
+        # Raise ConfigEntryNotReady so Home Assistant retries setup with backoff
+        # (e.g. HA booted before the network or the intercom after a power outage).
+        raise ConfigEntryNotReady(
+            f"Failed to connect to FIBARO Intercom: {err}"
+        ) from err
 
     # Store coordinator in hass data
     hass.data.setdefault(DOMAIN, {})
